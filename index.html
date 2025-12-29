@@ -1,0 +1,742 @@
+<!doctype html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta http-equiv="X-UA-Compatible" content="IE=edge">
+        <meta name="viewport" content="initial-scale=1,user-scalable=no,maximum-scale=1,width=device-width">
+        <meta name="mobile-web-app-capable" content="yes">
+        <meta name="apple-mobile-web-app-capable" content="yes">
+        <link rel="stylesheet" href="css/leaflet.css">
+        <link rel="stylesheet" href="css/L.Control.Layers.Tree.css">
+        <link rel="stylesheet" href="css/qgis2web.css">
+        <link rel="stylesheet" href="css/fontawesome-all.min.css">
+        <link rel="stylesheet" href="css/leaflet.photon.css">
+        <style>
+        html, body {
+            width: 100%;
+            height: 100%;
+            padding: 0;
+            margin: 0;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+            background: #f7f7f7;
+        }
+        /* Title bar at top */
+        .titlebar {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 56px;
+            display: flex;
+            align-items: center;
+            justify-content: flex-start;
+            background:#0b3d0b;
+            color: #fff;
+            z-index: 1400;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.25);
+            padding: 0 16px;
+            font-weight: 700;
+            font-size: 18px;
+            letter-spacing: 0.2px;
+            gap: 12px;
+        }
+        .titlebar .title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .titlebar .title-actions { margin-left: auto; display:flex; align-items:center; gap:8px; }
+        .titlebar .title-actions button {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.15);
+            color: #fff;
+            padding: 6px 10px;
+            border-radius: 6px;
+            font-size: 14px;
+            cursor: pointer;
+            display: inline-flex;
+            gap: 8px;
+            align-items: center;
+        }
+        .titlebar .title-actions button:hover {
+            background: rgba(255,255,255,0.04);
+        }
+        .titlebar .title-actions button:focus { outline: 2px solid rgba(255,255,255,0.15); outline-offset: 2px; }
+
+        /* Footer at bottom */
+        .footerbar {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            background: #0b3d0b;
+            color: #fff;
+            z-index: 1400;
+            box-shadow: 0 -2px 6px rgba(0,0,0,0.12);
+            padding: 0 12px;
+            font-size: 12px;
+        }
+        /* Right sidebar - wider, flush (no rounded corners, no outer gaps) */
+        .sidebar {
+            position: fixed;
+            top: 56px; /* flush below titlebar */
+            right: 0;  /* flush to right edge */
+            width: 340px; /* increased width */
+            bottom: 32px; /* flush above footer */
+            background: #ffffff; /* solid white */
+            z-index: 1500;
+            border-radius: 0; /* remove rounded styling */
+            box-shadow: none;   /* remove outer shadow */
+            padding: 0;         /* remove outer gaps */
+            display: flex;
+            flex-direction: column;
+            gap: 0;
+            overflow: auto;
+            border-left: 1px solid #e6e6e6; /* subtle separator */
+        }
+        .sidebar h2 { margin: 8px 0px; font-size: 18px; }
+        /* inner boxes without rounded corners or outer shadows */
+        .sidebar .box { background: transparent; border-radius:0; padding:20px; padding-bottom: 0px; box-shadow:none; margin:0; }
+        .compass img { width: 60%; height: auto; display:block; margin: 0 auto; }
+        .legend-item { display:flex; align-items:center; gap:8px; margin:6px 0; }
+        .legend-swatch { width: 24px; height: 16px; border-radius:2px; border:1px solid rgba(0,0,0,0.08); }
+        .legend-group { margin:6px 0; }
+
+        /* Data source at bottom of sidebar */
+        .sidebar .data-source {
+            margin-top: auto;              /* push to bottom */
+            padding: 10px 16px;
+            font-size: 12px;
+            color: #666;
+            border-top: 1px solid #eee;
+            background: transparent;
+            line-height: 1.3;
+        }
+
+        /* Map container: leave room for header/footer and the wider sidebar */
+        #map { position: absolute; top: 56px; left: 0; right: 340px; bottom: 32px; }
+
+        /* Controls: position them at the very top of the map container (no visible gap under titlebar) */
+        .leaflet-top { top: 0px !important; }
+
+        /* Keep layer tree control tidy */
+        .leaflet-control-layers { max-height: 320px; overflow:auto; }
+
+        /* Table modal overlay */
+        .modal-overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.45);
+            z-index: 3000;
+            display: flex;
+            align-items: flex-start;
+            justify-content: center;
+            padding: 40px 20px;
+        }
+        .modal {
+            width: 860px;
+            max-width: calc(100% - 40px);
+            max-height: calc(100vh - 120px);
+            background: #fff;
+            border-radius: 10px;
+            overflow: auto;
+            box-shadow: 0 12px 40px rgba(0,0,0,0.35);
+            padding: 16px;
+        }
+        .modal-header {
+            display:flex;
+            align-items:center;
+            gap:12px;
+            margin-bottom: 8px;
+        }
+        .modal-header h3 { margin: 0; font-size: 18px; font-weight: 700; color: #222; }
+        .modal-close {
+            margin-left: auto;
+            background: transparent;
+            border: none;
+            font-size: 18px;
+            cursor: pointer;
+            color: #444;
+        }
+        .data-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 13px;
+            margin-top: 8px;
+        }
+        .data-table th, .data-table td {
+            border-bottom: 1px solid #eee;
+            padding: 8px 10px;
+            text-align: left;
+        }
+        .data-table th {
+            background: #fafafa;
+            font-weight: 700;
+            font-size: 13px;
+            position: sticky;
+            top: 0;
+            z-index: 1;
+        }
+        .data-table tbody tr:nth-child(even) { background: #fff; }
+        .cell-number { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+        /* styling for percentages */
+        .pct.positive { color: #006400; font-weight: 700; }
+        .pct.negative { color: #d12a2a; font-weight: 700; }
+        /* small screen adjustments */
+        @media (max-width: 700px) {
+            .modal { width: 100%; height: calc(100vh - 40px); max-height: calc(100vh - 40px); border-radius: 6px; padding: 12px; margin-top: 20px; }
+            .titlebar { padding: 0 10px; font-size: 16px; }
+            .titlebar .title-actions button { padding: 6px 8px; font-size: 13px; }
+        }
+        </style>
+        <title>NDVI 2020-2024, Kota Samarinda (Sentinel-2)</title>
+    </head>
+    <body>
+        <!-- Titlebar -->
+        <div class="titlebar" role="banner" aria-label="Map title">
+            <div class="title">NDVI 2020-2024, Kota Samarinda (Sentinel-2)</div>
+            <div class="title-actions">
+                <button id="table-btn" aria-haspopup="dialog" title="Buka tampilan tabel">
+                    <i class="fas fa-table" aria-hidden="true"></i>
+                    Tabel
+                </button>
+            </div>
+        </div>
+
+        <!-- Map container -->
+        <div id="map"></div>
+
+        <!-- Right Sidebar -->
+        <aside class="sidebar" role="complementary" aria-label="Map tools and legend">
+            <!-- Compass -->
+            <div class="box compass" style="padding-top:6px">
+                <img src="images/compass.png" alt="Compass (N)" />
+            </div>
+
+            <!-- Legend -->
+            <div class="box legend">
+                <h2>Legenda</h2>
+                <div class="legend-group">
+                    <strong>NDVI</strong>
+                    <div class="legend-item"><div class="legend-swatch" style="background:#d7191c"></div><div>Vegetasi rendah / kehilangan</div></div>
+                    <div class="legend-item"><div class="legend-swatch" style="background:#ffff00"></div><div>Vegetasi sedang</div></div>
+                    <div class="legend-item"><div class="legend-swatch" style="background:#308700"></div><div>Vegetasi tinggi / sehat</div></div>
+                </div>
+                <hr style="border:none;border-top:1px solid #eee;margin:8px 0" />
+                <div class="legend-group">
+                    <strong>Perbedaan</strong>
+                    <div class="legend-item"><div class="legend-swatch" style="background:#d7191c"></div><div>Penurunan vegetasi signifikan</div></div>
+                    <div class="legend-item"><div class="legend-swatch" style="background:#ffffff;border:1px solid #ccc"></div><div>Tidak berubah</div></div>
+                    <div class="legend-item"><div class="legend-swatch" style="background:#308700"></div><div>Peningkatan vegetasi</div></div>
+                </div>
+            </div>
+
+            <!-- Disturbance explanation (replaces inset) -->
+            <div class="box disturbance-expl">
+                <h2>Area Gangguan (Disturbance)</h2>
+                <p style="font-size:13px; line-height:1.35; color:#333; margin:0 0 12px 0;">
+                Area gangguan menandai lokasi yang mengalami penurunan tutupan vegetasi antara tahun 2020 dan 2024. Deteksi dibuat secara otomatis dari perbedaan NDVI.
+                </p>
+            </div>
+
+            <!-- Data source at bottom -->
+            <div class="data-source">
+                <strong>Sumber data:</strong> COPERNICUS/S2_SR_HARMONIZED (Sentinel-2).<br>
+                <small>Olahan: NDVI median & delta; threshold veg &gt; 0.40; disturbance ΔNDVI &lt; −0.20.</small>
+            </div>
+        </aside>
+
+        <!-- Table modal (hidden by default) -->
+        <div id="table-modal" class="modal-overlay" aria-hidden="true" style="display:none;">
+            <div class="modal" role="dialog" aria-modal="true" aria-labelledby="table-title">
+                <div class="modal-header">
+                    <h3 id="table-title">Tabel Perubahan Vegetasi per Kecamatan</h3>
+                    <button class="modal-close" id="table-close" aria-label="Tutup tabel">&times;</button>
+                </div>
+                <div id="table-content">
+                    <div id="table-wrapper" style="overflow:auto; max-height:60vh;">
+                        <!-- Table is injected here -->
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="footerbar" role="contentinfo">© 2025, Reisya Nurfaris Dzakwan Alamsyah</div>
+
+        <script src="js/qgis2web_expressions.js"></script>
+        <script src="js/leaflet.js"></script>
+        <script src="js/L.Control.Layers.Tree.min.js"></script>
+        <script src="js/leaflet.rotatedMarker.js"></script>
+        <script src="js/leaflet.pattern.js"></script>
+        <script src="js/leaflet-hash.js"></script>
+        <script src="js/Autolinker.min.js"></script>
+        <script src="js/rbush.min.js"></script>
+        <script src="js/labelgun.min.js"></script>
+        <script src="js/labels.js"></script>
+        <script src="js/leaflet.photon.js"></script>
+        <script src="data/Samarinda_5.js"></script>
+        <script>
+        // existing map code...
+        var map = L.map('map', {
+            zoomControl:false, maxZoom:28, minZoom:1
+        }).fitBounds([[-0.6593777022621213,116.96757267943909],[-0.405775246922472,117.40641945282749]]);
+        var hash = new L.Hash(map);
+        map.attributionControl.setPrefix('<a href="https://github.com/tomchadwin/qgis2web" target="_blank">qgis2web</a> &middot; <a href="https://leafletjs.com" title="A JS library for interactive maps">Leaflet</a> &middot; <a href="https://qgis.org">QGIS</a>');
+        var autolinker = new Autolinker({truncate: {length: 30, location: 'smart'}});
+        // remove popup's row if "visible-with-data"
+        function removeEmptyRowsFromPopupContent(content, feature) {
+         var tempDiv = document.createElement('div');
+         tempDiv.innerHTML = content;
+         var rows = tempDiv.querySelectorAll('tr');
+         for (var i = 0; i < rows.length; i++) {
+             var td = rows[i].querySelector('td.visible-with-data');
+             var key = td ? td.id : '';
+             if (td && td.classList.contains('visible-with-data') && feature.properties[key] == null) {
+                 rows[i].parentNode.removeChild(rows[i]);
+             }
+         }
+         return tempDiv.innerHTML;
+        }
+        // add class to format popup if it contains media
+		function addClassToPopupIfMedia(content, popup) {
+			var tempDiv = document.createElement('div');
+			tempDiv.innerHTML = content;
+			if (tempDiv.querySelector('td img')) {
+				popup._contentNode.classList.add('media');
+					// Delay to force the redraw
+					setTimeout(function() {
+						popup.update();
+					}, 10);
+			} else {
+				popup._contentNode.classList.remove('media');
+			}
+		}
+        var zoomControl = L.control.zoom({
+            position: 'topleft'
+        }).addTo(map);
+        var bounds_group = new L.featureGroup([]);
+        function setBounds() {
+        }
+        map.createPane('pane_OSM_0');
+        map.getPane('pane_OSM_0').style.zIndex = 400;
+        var layer_OSM_0 = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            pane: 'pane_OSM_0',
+            opacity: 1.0,
+            attribution: '',
+            minZoom: 1,
+            maxZoom: 28,
+            minNativeZoom: 0,
+            maxNativeZoom: 18
+        });
+        layer_OSM_0;
+        map.addLayer(layer_OSM_0);
+        map.createPane('pane_NDVI_2020_1');
+        map.getPane('pane_NDVI_2020_1').style.zIndex = 401;
+        var img_NDVI_2020_1 = 'data/NDVI_2020_1.png';
+        var img_bounds_NDVI_2020_1 = [[-0.7167657651989663,117.0538951188533],[-0.3143205179134206,117.29823687613381]];
+        var layer_NDVI_2020_1 = new L.imageOverlay(img_NDVI_2020_1,
+                                              img_bounds_NDVI_2020_1,
+                                              {pane: 'pane_NDVI_2020_1'});
+        bounds_group.addLayer(layer_NDVI_2020_1);
+        map.addLayer(layer_NDVI_2020_1);
+        map.createPane('pane_NDVI_2024_2');
+        map.getPane('pane_NDVI_2024_2').style.zIndex = 402;
+        var img_NDVI_2024_2 = 'data/NDVI_2024_2.png';
+        var img_bounds_NDVI_2024_2 = [[-0.7167657651989663,117.0538951188533],[-0.3143205179134206,117.29823687613381]];
+        var layer_NDVI_2024_2 = new L.imageOverlay(img_NDVI_2024_2,
+                                              img_bounds_NDVI_2024_2,
+                                              {pane: 'pane_NDVI_2024_2'});
+        bounds_group.addLayer(layer_NDVI_2024_2);
+        map.addLayer(layer_NDVI_2024_2);
+        map.createPane('pane_Perbedaan_3');
+        map.getPane('pane_Perbedaan_3').style.zIndex = 403;
+        var img_Perbedaan_3 = 'data/Perbedaan_3.png';
+        var img_bounds_Perbedaan_3 = [[-0.7167657651989663,117.0538951188533],[-0.3143205179134206,117.29823687613381]];
+        var layer_Perbedaan_3 = new L.imageOverlay(img_Perbedaan_3,
+                                              img_bounds_Perbedaan_3,
+                                              {pane: 'pane_Perbedaan_3'});
+        bounds_group.addLayer(layer_Perbedaan_3);
+        map.createPane('pane_AreaGangguan_4');
+        map.getPane('pane_AreaGangguan_4').style.zIndex = 404;
+        var img_AreaGangguan_4 = 'data/AreaGangguan_4.png';
+        var img_bounds_AreaGangguan_4 = [[-0.7167657651989663,117.0538951188533],[-0.3143205179134206,117.29823687613381]];
+        var layer_AreaGangguan_4 = new L.imageOverlay(img_AreaGangguan_4,
+                                              img_bounds_AreaGangguan_4,
+                                              {pane: 'pane_AreaGangguan_4'});
+        bounds_group.addLayer(layer_AreaGangguan_4);
+        function pop_Samarinda_5(feature, layer) {
+            var popupContent = '<table>\
+                    <tr>\
+                        <td colspan="2">' + (feature.properties['name'] !== null ? autolinker.link(String(feature.properties['name']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">vegetasi 2020 (ha)</th>\
+                        <td>' + (feature.properties['vegetasi 2020 (ha)'] !== null ? autolinker.link(String(feature.properties['vegetasi 2020 (ha)']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">vegetasi 2024 (ha)</th>\
+                        <td>' + (feature.properties['vegetasi 2024 (ha)'] !== null ? autolinker.link(String(feature.properties['vegetasi 2024 (ha)']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                    <tr>\
+                        <th scope="row">persentase perubahan vegetasi</th>\
+                        <td>' + (feature.properties['persentase perubahan vegetasi'] !== null ? autolinker.link(String(feature.properties['persentase perubahan vegetasi']).replace(/'/g, '\'').toLocaleString()) : '') + '</td>\
+                    </tr>\
+                </table>';
+            var content = removeEmptyRowsFromPopupContent(popupContent, feature);
+			layer.on('popupopen', function(e) {
+				addClassToPopupIfMedia(content, e.popup);
+			});
+			layer.bindPopup(content, { maxHeight: 400 });
+        }
+
+        function style_Samarinda_5_0() {
+            return {
+                pane: 'pane_Samarinda_5',
+                opacity: 1,
+                color: 'rgba(35,35,35,1.0)',
+                dashArray: '',
+                lineCap: 'butt',
+                lineJoin: 'miter',
+                weight: 1.0, 
+                fill: true,
+                fillOpacity: 1,
+                fillColor: 'rgba(225,89,137,0.0)',
+                interactive: true,
+            }
+        }
+        map.createPane('pane_Samarinda_5');
+        map.getPane('pane_Samarinda_5').style.zIndex = 405;
+        map.getPane('pane_Samarinda_5').style['mix-blend-mode'] = 'normal';
+        var layer_Samarinda_5 = new L.geoJson(json_Samarinda_5, {
+            attribution: '',
+            interactive: true,
+            dataVar: 'json_Samarinda_5',
+            layerName: 'layer_Samarinda_5',
+            pane: 'pane_Samarinda_5',
+            onEachFeature: pop_Samarinda_5,
+            style: style_Samarinda_5_0,
+        });
+        bounds_group.addLayer(layer_Samarinda_5);
+        map.addLayer(layer_Samarinda_5);
+        var overlaysTree = [
+            {label: '<img src="legend/Samarinda_5.png" /> Samarinda', layer: layer_Samarinda_5},
+            {label: "Area Gangguan", layer: layer_AreaGangguan_4},
+            {label: "Perbedaan", layer: layer_Perbedaan_3},
+            {label: "NDVI_2024", layer: layer_NDVI_2024_2},
+            {label: "NDVI_2020", layer: layer_NDVI_2020_1},
+            {label: "OSM", layer: layer_OSM_0},]
+        var lay = L.control.layers.tree(null, overlaysTree,{
+            collapsed: false, 
+        });
+        lay.addTo(map);
+		document.addEventListener("DOMContentLoaded", function() {
+            // set new Layers List height which considers toggle icon
+            function newLayersListHeight() {
+                var layerScrollbarElement = document.querySelector('.leaflet-control-layers-scrollbar');
+                if (layerScrollbarElement) {
+                    var layersListElement = document.querySelector('.leaflet-control-layers-list');
+                    var originalHeight = layersListElement.style.height 
+                        || window.getComputedStyle(layersListElement).height;
+                    var newHeight = parseFloat(originalHeight) - 50;
+                    layersListElement.style.height = newHeight + 'px';
+                }
+            }
+            var isLayersListExpanded = true;
+            var controlLayersElement = document.querySelector('.leaflet-control-layers');
+            var toggleLayerControl = document.querySelector('.leaflet-control-layers-toggle');
+            toggleLayerControl.addEventListener('click', function() {
+                if (isLayersListExpanded) {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                } else {
+                    controlLayersElement.classList.add('leaflet-control-layers-expanded');
+                }
+                isLayersListExpanded = !isLayersListExpanded;
+                newLayersListHeight()
+            });	
+			if (controlLayersElement) {
+				controlLayersElement.addEventListener('click', function(event) {
+					var toggleLayerHeaderPointer = event.target.closest('.leaflet-layerstree-header-pointer span');
+					if (toggleLayerHeaderPointer) {
+						newLayersListHeight();
+					}
+				});
+			}
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            setTimeout(function() {
+                toggleLayerControl.click();
+            }, 10);
+            var isSmallScreen = window.innerWidth < 650;
+            if (isSmallScreen) {
+                setTimeout(function() {
+                    controlLayersElement.classList.remove('leaflet-control-layers-expanded');
+                    isLayersListExpanded = !isLayersListExpanded;
+                }, 500);
+            }  
+        });       
+        setBounds();
+        var i = 0;
+        layer_Samarinda_5.eachLayer(function(layer) {
+            var context = {
+                feature: layer.feature,
+                variables: {}
+            };
+            layer.bindTooltip((layer.feature.properties['name'] !== null?String('<div style="color: #323232; font-size: 10pt; font-family: \'Open Sans\', sans-serif;">' + layer.feature.properties['name']) + '</div>':''), {permanent: true, offset: [-0, -16], className: 'css_Samarinda_5'});
+            labels.push(layer);
+            totalMarkers += 1;
+              layer.added = true;
+              addLabel(layer, i);
+              i++;
+        });
+        L.ImageOverlay.include({
+            getBounds: function () {
+                return this._bounds;
+            }
+        });
+        resetLabels([layer_Samarinda_5]);
+        map.on("zoomend", function(){
+            resetLabels([layer_Samarinda_5]);
+        });
+        map.on("layeradd", function(){
+            resetLabels([layer_Samarinda_5]);
+        });
+        map.on("layerremove", function(){
+            resetLabels([layer_Samarinda_5]);
+        });
+
+        // Table modal logic
+(function(){
+    var btn = document.getElementById('table-btn');
+    var modal = document.getElementById('table-modal');
+    var closeBtn = document.getElementById('table-close');
+    var wrapper = document.getElementById('table-wrapper');
+
+    function tryParseNumber(str) {
+        if (str == null) return null;
+        var s = String(str).trim();
+        if (s === '') return null;
+        s = s.replace(/%/g, '').replace(/[()]/g, '').trim();
+        s = s.replace(/[^\d\.,\+\-\s]/g, '').trim();
+        if (s === '') return null;
+        var n = parseFloat(s.replace(/,/g, '.').replace(/\s/g, ''));
+        if (!isNaN(n)) return n;
+        var alt = s.replace(/\./g, '').replace(',', '.').replace(/\s/g, '');
+        n = parseFloat(alt);
+        if (!isNaN(n)) return n;
+        var alt2 = s.replace(/\s/g, '');
+        n = parseFloat(alt2);
+        if (!isNaN(n)) return n;
+        return null;
+    }
+
+    function formatNumberForLocale(n, decimals) {
+        if (n == null || isNaN(n)) return '';
+        if (decimals == null) decimals = 2;
+        var fixed = Number(n).toFixed(decimals);
+        var parts = fixed.split('.');
+        var intPart = parts[0];
+        var decPart = parts[1] || '00';
+        intPart = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+        return intPart + ',' + decPart;
+    }
+
+    function formatPercentageValue(n) {
+        if (n == null || isNaN(n)) return '';
+        var value = Number(n);
+        if (Math.abs(value) <= 1 && value !== 0) value = value * 100;
+        var sign = value > 0 ? '+' : (value < 0 ? '' : '');
+        var fixed = value.toFixed(2).replace('.', ',');
+        var cls = value > 0 ? 'positive' : (value < 0 ? 'negative' : 'zero');
+        return '<span class="pct ' + cls + '">' + sign + fixed + '%</span>';
+    }
+
+    // Heuristic: decide whether a header or column looks like percentage
+    function headerLooksLikePercent(header) {
+        if (!header) return false;
+        return /persentase|percent|%|perubahan|change/i.test(header);
+    }
+
+    function detectPercentageColumns(headers, columnData) {
+        // columnData[col] = array of { raw: string, num: number|null, td: HTMLElement }
+        var isPercent = new Array(headers.length).fill(false);
+        for (var c = 0; c < headers.length; c++) {
+            var header = (headers[c] || '').trim();
+            // immediate accept if header contains percent keywords
+            if (headerLooksLikePercent(header)) {
+                isPercent[c] = true;
+                continue;
+            }
+            var data = columnData[c] || [];
+            var countNumeric = 0, countSmall = 0, countHasDecimal = 0, countHasPercentSign = 0, countNonEmpty = 0;
+            data.forEach(function(d){
+                if (d.raw != null && String(d.raw).trim() !== '') countNonEmpty++;
+                if (typeof d.raw === 'string' && d.raw.indexOf('%') !== -1) countHasPercentSign++;
+                if (d.num != null && !isNaN(d.num)) {
+                    countNumeric++;
+                    var absval = Math.abs(d.num);
+                    if (absval <= 100) countSmall++;
+                    if (Math.floor(Math.abs(d.num)) !== Math.abs(d.num)) countHasDecimal++;
+                }
+            });
+            // decide: if any percent signs present -> percent
+            if (countHasPercentSign > 0) {
+                isPercent[c] = true;
+                continue;
+            }
+            // if at least 60% of numeric values are <= 100 and there are decimals in at least 30% -> percent
+            if (countNumeric >= 3 && (countSmall / countNumeric) >= 0.6 && (countHasDecimal / countNumeric) >= 0.25) {
+                isPercent[c] = true;
+                continue;
+            }
+            // fallback: if most non-empty entries are numeric and small (<100) and there are decimals, mark percent
+            if (countNonEmpty >= 3 && countNumeric / countNonEmpty >= 0.6 && (countSmall / Math.max(1, countNumeric)) >= 0.6) {
+                isPercent[c] = true;
+                continue;
+            }
+        }
+        return isPercent;
+    }
+
+    function buildTable(headers, rows) {
+        var table = document.createElement('table');
+        table.className = 'data-table';
+        var thead = document.createElement('thead');
+        var thr = document.createElement('tr');
+        headers.forEach(function(h){
+            var th = document.createElement('th');
+            th.textContent = h;
+            thr.appendChild(th);
+        });
+        thead.appendChild(thr);
+        table.appendChild(thead);
+
+        var tbody = document.createElement('tbody');
+        // keep column data for heuristic detection
+        var columnData = [];
+        for (var i = 0; i < headers.length; i++) columnData[i] = [];
+
+        rows.forEach(function(row){
+            var tr = document.createElement('tr');
+            for (var c = 0; c < headers.length; c++) {
+                var cell = document.createElement('td');
+                var raw = row[c] != null ? row[c] : '';
+                var header = headers[c] ? headers[c].toLowerCase() : '';
+                // default formatting attempt for numbers (ha etc)
+                if (header.indexOf('vegetasi') !== -1 || header.indexOf('(ha)') !== -1 || header.indexOf('ha)') !== -1 || /ha\b/.test(header)) {
+                    var num = tryParseNumber(raw);
+                    cell.className = 'cell-number';
+                    if (num == null) {
+                        cell.textContent = raw;
+                    } else {
+                        cell.textContent = formatNumberForLocale(num, 2);
+                    }
+                    columnData[c].push({ raw: raw, num: num, td: cell });
+                } else {
+                    // leave as text for now, but store parsed number if possible
+                    var num = tryParseNumber(raw);
+                    if (num != null) {
+                        cell.className = 'cell-number';
+                        cell.textContent = formatNumberForLocale(num, 2);
+                    } else {
+                        cell.textContent = raw;
+                    }
+                    columnData[c].push({ raw: raw, num: num, td: cell });
+                }
+                tr.appendChild(cell);
+            }
+            tbody.appendChild(tr);
+        });
+        table.appendChild(tbody);
+
+        // detect percentage columns and re-render them
+        var percentCols = detectPercentageColumns(headers, columnData);
+        for (var c = 0; c < headers.length; c++) {
+            if (!percentCols[c]) continue;
+            columnData[c].forEach(function(cellObj){
+                var td = cellObj.td;
+                var raw = cellObj.raw;
+                var num = cellObj.num;
+                td.classList.add('cell-number'); // ensure numeric styling
+                if (num == null) {
+                    // if raw contains percent sign, try to extract number and render
+                    if (typeof raw === 'string' && raw.indexOf('%') !== -1) {
+                        var parsed = tryParseNumber(raw);
+                        if (parsed != null) {
+                            td.innerHTML = formatPercentageValue(parsed);
+                            if (parsed > 0) td.classList.add('pct', 'positive');
+                            else if (parsed < 0) td.classList.add('pct', 'negative');
+                            else td.classList.add('pct', 'zero');
+                            return;
+                        }
+                    }
+                    // otherwise leave raw text
+                    td.textContent = raw;
+                } else {
+                    td.innerHTML = formatPercentageValue(num);
+                    if (num > 0) td.classList.add('pct', 'positive');
+                    else if (num < 0) td.classList.add('pct', 'negative');
+                    else td.classList.add('pct', 'zero');
+                }
+            });
+        }
+
+        return table;
+    }
+
+    function parseCSVText(text) {
+        var lines = text.split(/\r?\n/).map(function(l){ return l.trim(); }).filter(function(l){ return l.length > 0; });
+        if (lines.length === 0) return { headers: [], rows: [] };
+        var headerLine = lines[0];
+        var headers = headerLine.split(/\t|,/).map(function(h){ return h.trim(); });
+        var rows = lines.slice(1).map(function(line){
+            var cols = line.split(/\t/);
+            if (cols.length === 1) cols = line.split(',');
+            return cols.map(function(c){ return c.trim(); });
+        });
+        return { headers: headers, rows: rows };
+    }
+
+    function openModal() {
+        modal.style.display = 'flex';
+        modal.setAttribute('aria-hidden', 'false');
+        wrapper.innerHTML = '<p style="color:#666; margin:8px 0;">Memuat data...</p>';
+        fetch('data/table.csv', {cache: 'no-store'}).then(function(resp){
+            if (!resp.ok) throw new Error('Gagal mengambil data: ' + resp.status);
+            return resp.text();
+        }).then(function(text){
+            var parsed = parseCSVText(text);
+            if (!parsed.headers.length) {
+                wrapper.innerHTML = '<p style="color:#a00;">Tabel kosong atau format tidak dikenali.</p>';
+                return;
+            }
+            var table = buildTable(parsed.headers, parsed.rows);
+            wrapper.innerHTML = '';
+            wrapper.appendChild(table);
+        }).catch(function(err){
+            wrapper.innerHTML = '<p style="color:#a00;">Error: ' + err.message + '</p>';
+        });
+    }
+
+    function closeModal() {
+        modal.style.display = 'none';
+        modal.setAttribute('aria-hidden', 'true');
+    }
+
+    btn.addEventListener('click', function(){
+        openModal();
+    });
+    closeBtn.addEventListener('click', function(){
+        closeModal();
+    });
+    modal.addEventListener('click', function(e){
+        if (e.target === modal) closeModal();
+    });
+    window.addEventListener('keydown', function(e){
+        if (e.key === 'Escape' && modal.style.display !== 'none') closeModal();
+    });
+})();
+        </script>
+    </body>
+</html>
